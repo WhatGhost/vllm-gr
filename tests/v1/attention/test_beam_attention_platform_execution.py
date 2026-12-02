@@ -98,7 +98,8 @@ assert "vllm_gr.v1.attention.backends.beam_attn_npu_xllm" not in sys.modules
     [
         ("CUDA", "cuda", (), "gpu"),
         ("OOT", "npu", ("vllm_ascend.platform.NPUPlatform",), "npu"),
-        ("ROCM", "cuda", (), None),
+        ("ROCM", "cuda", (), "gpu"),
+        ("TPU", "tpu", (), None),
         ("OOT", "npu", ("other.platform.Accelerator",), None),
     ],
 )
