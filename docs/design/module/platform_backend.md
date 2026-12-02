@@ -35,6 +35,10 @@ outside token execution.
 concrete native `CudaPlatform`; [AscendGRPlatform](../../../vllm_gr/platforms/ascend/platform.py)
 also inherits `vllm_ascend.platform.NPUPlatform`. This reuses native hardware
 methods while keeping GR-specific methods on the independent GR object.
+[RocmGRPlatform](../../../vllm_gr/platforms/rocm/platform.py) inherits the native
+`RocmPlatform` and reuses the CUDA Worker, Runners, Beam primitives and
+constraint kernels, because ROCm tensors use CUDA placement. It differs in
+discovery, its accepted vLLM version range and the ROCm FlashAttention adapter.
 
 | Platform method | Responsibility |
 | --- | --- |
