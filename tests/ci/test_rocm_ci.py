@@ -101,6 +101,7 @@ def test_run_script_passes_only_the_agent_gpus_and_the_checkout(fake_docker: Pat
             "VLLM_GR_ROCM_DEVICE_ID": "0",
             "VLLM_GR_TEST_MODEL": "OpenOneRec/OneRec-1.7B",
             "HF_ENDPOINT": "https://mirror.example",
+            "HF_HUB_DISABLE_XET": "1",
             # Removed options must not mount host paths.
             "VLLM_GR_HF_CACHE": str(fake_docker.parent / "hf"),
             "VLLM_GR_TEST_MODEL_DIR": "/data/OneRec-1.7B",
@@ -113,6 +114,11 @@ def test_run_script_passes_only_the_agent_gpus_and_the_checkout(fake_docker: Pat
     assert joined.count("--device ") == 2
     assert "--group-add 44" in joined and "--group-add 110" in joined
     assert f"--user {os.getuid()}:{os.getgid()}" in joined
+    lookup = subprocess.run(["id", "-un"], text=True, capture_output=True, check=False)
+    username = lookup.stdout.strip() if lookup.returncode == 0 else f"uid-{os.getuid()}"
+    env_args = [args[i + 1] for i, arg in enumerate(args) if arg == "-e"]
+    assert f"USER={username}" in env_args
+    assert f"LOGNAME={username}" in env_args
     # Like the CUDA jobs, the model is downloaded inside the container: only the
     # checkout is mounted.
     mounts = [args[i + 1] for i, arg in enumerate(args) if arg == "-v"]
@@ -120,6 +126,7 @@ def test_run_script_passes_only_the_agent_gpus_and_the_checkout(fake_docker: Pat
     assert "/data/OneRec-1.7B" not in joined and "HF_HOME" not in joined
     assert "-e VLLM_GR_TEST_MODEL" in joined
     assert "-e HF_ENDPOINT" in joined and "HF_TOKEN" not in joined
+    assert "HF_HUB_DISABLE_XET" in env_args
     assert "vllm-gr-ci-rocm:gfx1100-abc123" in args
     assert args[-4:] == [
         "--output",
@@ -132,6 +139,31 @@ def test_run_script_passes_only_the_agent_gpus_and_the_checkout(fake_docker: Pat
         sentinel.unlink()
     log = (fake_docker.parent / "docker.log").read_text()
     assert "image rm vllm-gr-ci-rocm:gfx1100-abc123" in log
+
+
+def test_run_script_uses_uid_when_username_lookup_fails(fake_docker: Path) -> None:
+    fake_id = fake_docker / "id"
+    fake_id.write_text(
+        "#!/bin/bash\n"
+        'case "$1" in\n'
+        "    -u|-g) echo 1004 ;;\n"
+        "    -un) exit 1 ;;\n"
+        "    *) exit 2 ;;\n"
+        "esac\n"
+    )
+    fake_id.chmod(0o755)
+    render = fake_docker.parent / "renderD200"
+    render.touch()
+
+    result = _run("run-rocm-ci.sh", fake_docker, {"VLLM_GR_ROCM_RENDER_DEVICES": str(render)})
+
+    assert result.returncode == 0, result.stderr
+    args = _docker_args(fake_docker, "run")
+    assert args[args.index("--user") + 1] == "1004:1004"
+    env_args = [args[i + 1] for i, arg in enumerate(args) if arg == "-e"]
+    assert "USER=uid-1004" in env_args
+    assert "LOGNAME=uid-1004" in env_args
+    assert "HF_HUB_DISABLE_XET" not in env_args
 
 
 @pytest.mark.parametrize("output", ["/tmp/logs", "ci-output/../logs"])  # type: ignore[misc]

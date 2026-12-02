@@ -10,7 +10,7 @@
 #   VLLM_GR_ROCM_DEVICE_ID       fixed GPU index among those nodes; unset
 #                                waits for an idle GPU and locks it
 #   VLLM_GR_TEST_MODEL           Hugging Face model ID (default OneRec-1.7B)
-#   HF_ENDPOINT, HF_TOKEN        passed to the tests when set
+#   HF_ENDPOINT, HF_TOKEN, and HF_HUB_DISABLE_XET are passed to the tests when set.
 #   VLLM_GR_ROCM_CI_OUTPUT       log directory inside the checkout
 #                                (default ci-output/rocm); it is recreated
 #
@@ -43,9 +43,13 @@ for group in video render; do
     fi
 done
 
-args+=(--user "$(id -u):$(id -g)" -e HOME=/tmp/home --shm-size 16g)
+agent_uid=$(id -u)
+agent_gid=$(id -g)
+agent_user=$(id -un 2>/dev/null) || agent_user="uid-$agent_uid"
+args+=(--user "$agent_uid:$agent_gid" -e HOME=/tmp/home --shm-size 16g)
+args+=(-e "USER=$agent_user" -e "LOGNAME=$agent_user")
 args+=(-v "$PWD:/workspace" -w /workspace)
-for name in VLLM_GR_TEST_MODEL HF_ENDPOINT HF_TOKEN; do
+for name in VLLM_GR_TEST_MODEL HF_ENDPOINT HF_TOKEN HF_HUB_DISABLE_XET; do
     if [ -n "${!name:-}" ]; then
         args+=(-e "$name")
     fi
