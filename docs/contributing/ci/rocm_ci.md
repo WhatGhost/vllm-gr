@@ -13,7 +13,7 @@ in the [ROCm CI image](../../../docker/Dockerfile.ci.rocm) on one GPU:
 | --- | --- |
 | `vllm check-env --gr` | The installed vLLM is supported and the platform is `rocm` |
 | L1 unit tests | The same `l1` CPU selection as the CUDA Unit tests step |
-| ROCm device tests | Paged prefix, suffix and LSE merge against FP32 attention |
+| ROCm device tests | Both FlashAttention cases run and pass against FP32 attention |
 | OneRec offline | Returns 128 beams |
 | Accuracy | FP32 Hugging Face teacher forcing and an exact FP32 Beam search agree with `cumulative_logprob` and the returned beams ([thresholds](../../../tools/ci/check_onerec_accuracy.py)) |
 | OneRec HTTP serving | The HTTP quickstart returns SIDs from the sample catalog |
@@ -33,7 +33,7 @@ from the repository root and run the checks:
 docker build -f docker/Dockerfile.ci.rocm --build-arg PYTORCH_ROCM_ARCH=gfx1100 -t vllm-gr-ci-rocm .
 docker run --rm --device /dev/kfd --device /dev/dri/renderD128 \
   --group-add "$(getent group video | cut -d: -f3)" --group-add "$(getent group render | cut -d: -f3)" \
-  --user "$(id -u):$(id -g)" -e HOME=/tmp/home \
+  --user "$(id -u):$(id -g)" -e HOME=/tmp/home -e "USER=$(id -un)" -e "LOGNAME=$(id -un)" \
   --shm-size 16g -v "$PWD:/workspace" -w /workspace \
   vllm-gr-ci-rocm bash -c 'mkdir -p "$HOME" && tools/ci/run_rocm_tests.sh'
 ```
@@ -126,6 +126,8 @@ from Hugging Face inside the container before it locks a GPU, and the copy is
 discarded with the container. No model directory or cache from the host is
 mounted, so a job cannot read or change other files on the host. Set
 `HF_ENDPOINT` to use a mirror, and `HF_TOKEN` if the model requires one.
+If the mirror cannot serve Xet downloads, set `HF_HUB_DISABLE_XET=1` in the
+agent environment hook. Leave it unset for the default Hub behavior.
 
 ### Cloud instances
 

@@ -12,7 +12,7 @@
 !requirements/
 !vllm_gr/
 !benchmarks/open_one_rec/
-!docs/cli/patches/vllm-0.30.0-gr-cli.patch
+!docs/cli/patches/vllm-0.34.0-gr-cli.patch
 !tools/ci/fetch_github_source.sh
 **/__pycache__/
 vllm_gr/_version.py

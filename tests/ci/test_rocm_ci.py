@@ -112,6 +112,8 @@ def test_run_script_passes_only_the_agent_gpus_and_the_checkout(fake_docker: Pat
             "VLLM_GR_ROCM_DEVICE_ID": "0",
             "VLLM_GR_TEST_MODEL": "OpenOneRec/OneRec-1.7B",
             "HF_ENDPOINT": "https://mirror.example",
+            "HF_HUB_DISABLE_XET": "1",
+            "USER": "rocm-ci",
             # Removed options must not mount host paths.
             "VLLM_GR_HF_CACHE": str(fake_docker.parent / "hf"),
             "VLLM_GR_TEST_MODEL_DIR": "/data/OneRec-1.7B",
@@ -131,6 +133,8 @@ def test_run_script_passes_only_the_agent_gpus_and_the_checkout(fake_docker: Pat
     assert "/data/OneRec-1.7B" not in joined and "HF_HOME" not in joined
     assert "-e VLLM_GR_TEST_MODEL" in joined
     assert "-e HF_ENDPOINT" in joined and "HF_TOKEN" not in joined
+    assert "-e HF_HUB_DISABLE_XET" in joined
+    assert "USER=rocm-ci" in args and "LOGNAME=rocm-ci" in args
     assert "vllm-gr-ci-rocm:gfx1100-abc123" in args
     assert args[-4:] == [
         "--output",
@@ -143,6 +147,30 @@ def test_run_script_passes_only_the_agent_gpus_and_the_checkout(fake_docker: Pat
         sentinel.unlink()
     log = (fake_docker.parent / "docker.log").read_text()
     assert "image rm vllm-gr-ci-rocm:gfx1100-abc123" in log
+
+
+def test_run_script_defaults_without_agent_user_or_xet_override(fake_docker: Path) -> None:
+    render = fake_docker.parent / "renderD200"
+    render.touch()
+    result = _run("run-rocm-ci.sh", fake_docker, {"VLLM_GR_ROCM_RENDER_DEVICES": str(render)})
+    assert result.returncode == 0, result.stderr
+    args = _docker_args(fake_docker, "run")
+    assert "USER=buildkite" in args and "LOGNAME=buildkite" in args
+    assert "HF_HUB_DISABLE_XET" not in args
+
+
+def test_rocm_build_context_includes_cli_patch() -> None:
+    dockerfile = REPO_ROOT / "docker/Dockerfile.ci.rocm"
+    allowed = dockerfile.with_suffix(".rocm.dockerignore").read_text().splitlines()
+    patches = [
+        line.split()[1]
+        for line in dockerfile.read_text().splitlines()
+        if line.startswith("COPY docs/cli/patches/")
+    ]
+    assert patches
+    for patch in patches:
+        assert (REPO_ROOT / patch).is_file()
+        assert f"!{patch}" in allowed
 
 
 @pytest.mark.parametrize("output", ["/tmp/logs", "ci-output/../logs"])  # type: ignore[misc]

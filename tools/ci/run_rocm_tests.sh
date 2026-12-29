@@ -130,7 +130,23 @@ unit_tests() {
 
 # shellcheck disable=SC2329
 device_tests() {
-    python3 -m pytest tests/kernels/attention/test_rocm_flash_attn_adapter.py
+    local report="$output/rocm-device.xml"
+    python3 -m pytest tests/kernels/attention/test_rocm_flash_attn_adapter.py \
+        --junitxml="$report" 2>&1 | tee "$output/rocm-device.log" || return $?
+    # Pytest exits successfully even when a missing ROCm backend skips every case.
+    python3 - "$report" <<'PYTHON'
+import sys
+from xml.etree import ElementTree
+
+cases = ElementTree.parse(sys.argv[1]).findall(".//testcase")
+passed = {
+    case.attrib["name"] for case in cases
+    if case.get("name", "").startswith("test_rocm_cascade_matches_full_attention[")
+    and not any(case.find(tag) is not None for tag in ("skipped", "failure", "error"))
+}
+if len(passed) < 2:
+    sys.exit(f"Expected both ROCm FlashAttention cases to pass, got {len(passed)}")
+PYTHON
 }
 
 # shellcheck disable=SC2329
